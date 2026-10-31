@@ -1,0 +1,12 @@
+{
+  "key": "pagination-task",
+  "type": "task",
+  "title": "[TASK] Preserve the second page of results",
+  "description": "La pagination omet la seconde page dans le parcours confirmé.",
+  "scope": "Corriger le calcul d’offset du chargeur.",
+  "nonGoals": ["Ne pas modifier le transport."],
+  "criteria": ["La seconde page contient les éléments attendus."],
+  "priority": "p2",
+  "complexity": "c1",
+  "ready": true
+}

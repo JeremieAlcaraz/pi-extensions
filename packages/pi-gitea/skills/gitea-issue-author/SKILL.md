@@ -1,0 +1,27 @@
+---
+name: gitea-issue-author
+description: Rédige, crée et qualifie une issue Gitea après clarification et approbation du contenu, des labels et du dépôt. À utiliser pour écrire une issue, corriger son texte ou trier une proposition validée. Ne pas utiliser pour auditer le code, claim/exécuter/fermer une issue, synchroniser une epic, archiver des idées ou écrire directement sur GitHub.
+---
+
+# Rédaction et qualification Gitea
+
+Annoncer le skill retenu : **gitea-issue-author**. Lire [les conventions](../../references/conventions.md), [les drafts](references/drafts.md) et [les opérations gardées](references/workflow.md). Source T04 (#131), exposée depuis T08 (#135), sans création/qualification au chargement. Pour une intention mixte/ambiguë, lire [les frontières et relais](../../references/routing.md).
+
+## Parcours
+
+1. Résoudre explicitement forge et owner/repo. Vérifier l’intention : rédaction seule, création ou qualification d’une issue donnée. Audit transmet les IDs exactement sélectionnés et le consentement, pas une permission générale pour tout son rapport. Si la cible est GitHub, lire [la frontière GitHub](references/github.md) et arrêter le parcours Gitea.
+2. Lire les instructions du repo, la proposition, les preuves et les issues similaires ouvertes **et closes**, avec pagination complète. Vérifier le besoin humain, le scénario, l’emplacement et la réalité du défaut ; un score ICE ou un titre ressemblant ne remplace pas ces faits. Demander clarification sur les informations manquantes ; ne pas créer automatiquement après scan.
+3. Proposer titre anglais préfixé, description, scope/non-goals, critères, priorité et complexité justifiés. Pour bug : reproduction, attendu/observé et environnement pertinent. Utiliser une clé stable d’intention, indépendante de la session et unique parmi les issues ouvertes/closes du dépôt, y compris lors d’une qualification sans changement de titre ; aucune Factory obligatoire pour une issue simple. Parenté/liens de contexte existants doivent être conservés ; les chantiers multi-issues et dépendances sont délégués à Epic Plan, pas créés par effet de bord.
+4. Pour une qualification, lire l’issue entière et conserver les preuves, décisions, liens/parents et labels métier. Le helper propose le remplacement complet title/body : comparer ancien/nouveau et réintégrer le contexte dans le draft, sans marqueur technique dupliqué. Si une réécriture complète n’est pas autorisée, ne pas appliquer ce plan. Issue close, assignée, active ou statuts ambigus : arrêter et passer à Execute ou demander une décision ; Author ne vole pas un claim.
+5. Préparer le JSON selon la référence. Une proposition vague peut rester `ready:false` et montrer les manques ; ne pas inventer des éléments pour passer le validateur. `ready:true` exige scope/non-goals/critères et qualifications. La validation structurelle ne prouve ni langue anglaise, ni qualité sémantique, ni prérequis d’exécution : ces contrôles restent humains et chez Execute.
+6. Lancer le helper en dry-run, présenter **le contenu exact, les IDs/labels ajoutés et retirés, le dépôt et les opérations ordonnées**, avec empreinte. Clarifier les doublons sémantiques au-delà du garde titre exact/marqueur. Obtenir accord explicite sur cette version avant `--apply --expected-fingerprint`. Pour `create`, suivre le contrat d’accord pertinent **v2** : l’empreinte lie les effets exacts et les labels demandés, pas tout le backlog ; une dérive sans rapport ne réclame pas de nouvel accord, mais toutes les préconditions/doublons sont relus avant écriture. Changement pertinent du scope/contenu/labels ou version de contrat : nouveau plan et nouvel accord, sans recalculer silencieusement l’empreinte. Qualification/commentaires gardent leur garde stricte inchangée.
+7. Relire le postflight ; annoncer créé/qualifié seulement avec résultat `verified` et numéro confirmé. Un `/triage` est une opération distincte avec sa propre clé et approbation, pas un effet de bord répété. Passer ensuite explicitement à Execute sur demande ; `ready` ne déclenche ni claim, ni travail, ni clôture.
+
+## Gardes
+
+- Écritures via API/curl et login Pi-Issues ; jamais `tea issues create`, token en argv ou sortie, native issue type GitHub inventé sur Gitea. Labels canoniques déjà présents ; absence/ambiguïté arrête le helper, pas de bootstrap automatique.
+- Type/priorité/complexité/statut sont les familles qualifiées explicitement ; autres labels conservés, extra area/role ajoutés si valides. Lecture legacy slash tolérée ; gardes umbrella insensibles à la casse sans modifier les noms/IDs existants. Conversion seulement dans la qualification effectivement approuvée, jamais au chargement.
+- `ready` retiré avant changement et ajouté en dernier après vérification. Un arrêt partiel reste non prêt : pas de restauration automatique d’un ancien état.
+- Timeout, 5xx, corps illisible, receipt absent : rapporter unknown/partial, réconcilier par lectures sans rejouer. Clé conflictuelle ou plusieurs records : demander décision, aucun delete/close compensatoire. Le helper ne fournit pas de verrou distribué ni d’idempotency key serveur.
+- Ne pas exposer une preuve sensible dans le draft/body/commentaire ; la détection du token connu n’est pas un scanner universel de secrets.
+- Tests locaux mocks/fixtures seulement ; recette Gitea distante réservée à T09 (#136). Anciennes copies préservées ; pas de commit/push, activation/reload, installation, sandbox ou déploiement implicites.

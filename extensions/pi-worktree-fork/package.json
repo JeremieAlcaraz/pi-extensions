@@ -1,0 +1,13 @@
+{
+  "name": "pi-worktree-fork",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "index.ts",
+  "scripts": {
+    "test": "bun test index.test.ts"
+  },
+  "dependencies": {
+    "typebox": "1.1.38"
+  }
+}

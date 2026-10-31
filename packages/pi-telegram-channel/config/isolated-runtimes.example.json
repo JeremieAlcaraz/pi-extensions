@@ -1,0 +1,37 @@
+{
+  "version": 1,
+  "profiles": [
+    {
+      "id": "minimal",
+      "displayName": "Minimal Pi",
+      "cwd": "/srv/pi-products/minimal",
+      "stateDir": "/var/lib/pi-telegram-channel/isolated/minimal",
+      "agentDir": "/var/lib/pi-telegram-channel/isolated/minimal/agent",
+      "model": "provider/model",
+      "thinkingLevel": "medium",
+      "tools": []
+    },
+    {
+      "id": "product",
+      "displayName": "Product assistant",
+      "cwd": "/srv/my-product",
+      "stateDir": "/var/lib/pi-telegram-channel/isolated/product",
+      "agentDir": "/var/lib/pi-telegram-channel/isolated/product/agent",
+      "model": "provider/model",
+      "thinkingLevel": "medium",
+      "mimiremindSource": "pi-telegram-product",
+      "tools": [
+        "read",
+        "create_reminder",
+        "list_reminders",
+        "cancel_reminder"
+      ],
+      "additionalSkillPaths": [
+        "/srv/my-product/.pi/skills"
+      ],
+      "additionalExtensionPaths": [
+        "/srv/my-product/.pi/extensions"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+Epic: epic-example
+Current status: ready
+Last sync: unavailable
+Token usage: unavailable
+Resume command: unavailable
+Resume id stable for epic: unavailable
+Previous resume ids: -
+What changed: Plan accepté synthétique de test, aucune synchronisation.
+Blockers: -
+Next 3 actions:
+- Revoir le scope.
+- Accepter le plan versionné.
+- Préparer un dry-run ciblé.

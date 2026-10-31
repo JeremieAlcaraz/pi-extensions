@@ -1,0 +1,11 @@
+{
+  "numbers": [1],
+  "proposals": {
+    "1": {
+      "reason": "Exemple uniquement : engagement retiré explicitement, proposition non planifiée/non implémentée, conserver pour réévaluation.",
+      "summary": "Valeur potentielle à confirmer contre le produit actuel.",
+      "questions": ["Le besoin est-il toujours pertinent ?", "Quelles alternatives doivent être arbitrées ?"],
+      "criteria": ["Revalider le besoin et le scope actuel.", "Créer une nouvelle issue avec critères actuels et liens réciproques après accord."]
+    }
+  }
+}

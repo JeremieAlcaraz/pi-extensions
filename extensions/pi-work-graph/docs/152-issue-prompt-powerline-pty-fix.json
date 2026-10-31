@@ -1,0 +1,22 @@
+{
+  "realPiPty": true,
+  "realPowerlineEditor": true,
+  "realVimEditor": false,
+  "powerlineLoaded": true,
+  "syntheticGraph": true,
+  "giteaRequests": 0,
+  "rawTerminalContentStored": false,
+  "checks": {
+    "nativeIssueTemplateDiscovered": true,
+    "powerlinePromptGuard": true,
+    "fullPromptInserted": true,
+    "editableAfterOverlay": true,
+    "draftPreserved": true,
+    "shellModeConfirmed": true,
+    "shellInsertionRefused": true,
+    "promptModeRestored": true,
+    "reopenedAndInserted": true,
+    "noModelStart": true
+  },
+  "passed": true
+}

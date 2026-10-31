@@ -1,0 +1,13 @@
+Epic: epic-example
+Current status: draft
+Last sync: unavailable
+Token usage: unavailable
+Resume command: unavailable
+Resume id stable for epic: unavailable
+Previous resume ids: -
+What changed: Scaffold proposé ; exemples à adapter, aucune synchronisation.
+Blockers: Plan non accepté.
+Next 3 actions:
+- Clarifier le besoin et le scope.
+- Faire accepter/versionner le plan adapté.
+- Présenter le dry-run d’une clé sur demande.

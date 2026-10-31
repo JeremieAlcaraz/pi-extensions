@@ -1,0 +1,14 @@
+{
+  "actor": "authorized-user",
+  "key": "close-approved-01",
+  "summary": "EXEMPLE À REMPLACER : livraison et limites acceptées, publication vérifiée si requise.",
+  "evidence": ["EXEMPLE À REMPLACER : rapport et résultat réellement vérifiés"],
+  "acceptance": {
+    "by": "EXEMPLE À REMPLACER : propriétaire réel",
+    "reference": "EXEMPLE À REMPLACER : demande distincte d’acceptation et de clôture"
+  },
+  "pr": {
+    "required": true,
+    "number": 7
+  }
+}

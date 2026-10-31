@@ -1,0 +1,32 @@
+{
+  "name": "@jeremiealcaraz/pi-gitea",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Six skills Gitea pour Pi : responsabilités distinctes, conventions et API gardée.",
+  "type": "module",
+  "license": "UNLICENSED",
+  "keywords": ["pi-package", "gitea", "skills"],
+  "engines": { "node": ">=22" },
+  "files": ["scripts/", "references/", "skills/", "README.md"],
+  "pi": {
+    "skills": [
+      "skills/gitea-repository/SKILL.md",
+      "skills/gitea-backlog-audit/SKILL.md",
+      "skills/gitea-issue-author/SKILL.md",
+      "skills/gitea-epic-plan/SKILL.md",
+      "skills/gitea-issue-execute/SKILL.md",
+      "skills/gitea-idea-archive/SKILL.md"
+    ],
+    "extensions": [], "prompts": [], "themes": []
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "check": "node --check scripts/api.mjs && node --check scripts/gitea.mjs && node --check scripts/repository.mjs && node --check scripts/issue-author.mjs && node --check scripts/epic-plan.mjs && node --check scripts/epic-batch.mjs && node --check scripts/issue-execute.mjs && node --check scripts/idea-archive.mjs && node --check scripts/discovery.mjs && node --check scripts/check-discovery.mjs && node --check tests/routing-session.mjs && node --check tests/routing-support.mjs && node --check tests/e2e-gitea.mjs && node --check skills/gitea-backlog-audit/scripts/rank-findings.mjs && npm test",
+    "check:package": "node scripts/check-package.mjs",
+    "check:discovery": "node scripts/check-discovery.mjs",
+    "check:routing": "node tests/routing-session.mjs",
+    "check:e2e": "node tests/e2e-gitea.mjs",
+    "check:batch": "node scripts/epic-batch.mjs"
+  },
+  "dependencies": { "yaml": "2.9.0" }
+}

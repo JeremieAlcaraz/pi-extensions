@@ -1,0 +1,36 @@
+{
+  "name": "pi-work-graph",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "On-demand Gitea work graph for Pi, without a persistent footer or widget.",
+  "files": [
+    "index.ts",
+    "src",
+    "README.md",
+    "docs"
+  ],
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "scripts": {
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "grok-mermaid": "^0.2.3",
+    "yaml": "^2.9.0"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.1.0 <2",
+    "@earendil-works/pi-tui": ">=1.1.0 <2"
+  },
+  "devDependencies": {
+    "@earendil-works/pi-coding-agent": "1.1.0",
+    "@earendil-works/pi-tui": "1.1.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.3"
+  }
+}
