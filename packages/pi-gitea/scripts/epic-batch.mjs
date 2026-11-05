@@ -85,7 +85,7 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
         !Object.hasOwn(i, 'assignees') || i.assignees !== null && !Array.isArray(i.assignees) ||
         i.labels.some(l => !Number.isSafeInteger(l?.id) || l.id < 1 || typeof l.name !== 'string') || new Set(i.labels.map(l => l.id)).size !== i.labels.length ||
         i.html_url !== forge + '/' + r + '/issues/' + i.number) ||
-        new Set(issues.map(i => i.number)).size !== issues.length || new Set(labels.map(l => l.id)).size !== labels.length || new Set(labels.map(l => l.name)).size !== labels.length) fail('AMBIGUOUS_BATCH_FACTS');
+        new Set(issues.map(i => i.number)).size !== issues.length || new Set(labels.map(l => l.id)).size !== labels.length) fail('AMBIGUOUS_BATCH_FACTS');
       facts[r] = { issues: issues.map(normalizedIssue).sort((a, b) => a.number - b.number), labels: labelSort(labels) };
       }
     });
@@ -181,6 +181,8 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
     if (b.rows.length > 50 || Object.values(b.files).some(s => s.includes('{{issue:'))) fail('BATCH_SCOPE_LIMIT_OR_RESERVED_SYMBOL');
     const labels = specs(input, labelSpecs), repos = [...new Set(b.rows.map(r => r.repo))].sort();
     const facts = await collect(repos), bound = bindingInput(input, facts);
+    // Legacy catalogues may hold unrelated duplicate names; only labels the lot uses must resolve to one id.
+    for (const r of b.rows) for (const name of r.labelNames) if (facts[r.repo].labels.filter(l => l.name === name).length > 1) fail('AMBIGUOUS_BATCH_LABEL');
     const referenceContexts = [];
     if (referenceEffects) for (const row of b.rows) for (const ref of row.related) {
       const [r, n] = ref.split('#');
