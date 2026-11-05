@@ -18,6 +18,7 @@ export function validateDraft(input){
  if(typeof d.priority!=='string'||typeof d.complexity!=='string'||!/^p[0-3]$/.test(d.priority)||!/^c[1-3]$/.test(d.complexity)||typeof d.ready!=='boolean')fail('INVALID_QUALIFICATION');
  d.bug={};if(input.bug!==undefined){keys(input.bug,['reproduction','expected','actual','environment']);for(const k of Object.keys(input.bug))d.bug[k]=text(input.bug[k]);if(d.type!=='bug')fail('INVALID_DRAFT');}
  d.extraLabels=lines(input.extraLabels);
+ if(d.extraLabels.some(x=>x.includes('/')))fail('SLASH_LABEL_REFUSED');
  if(new Set(d.extraLabels).size!==d.extraLabels.length||d.extraLabels.some(x=>!/^area:[a-z0-9-]+$/.test(x)&&!(x==='role:umbrella'&&d.type==='epic')))fail('CONTRADICTORY_LABELS');
  d.missing=[];for(const k of ['description','scope'])if(!d[k])d.missing.push(k);
  for(const k of ['nonGoals','criteria'])if(!d[k].length)d.missing.push(k);

@@ -53,6 +53,7 @@ function specs(input, raw) {
   if (!Array.isArray(raw) || raw.length > 200) fail('INVALID_BATCH_LABELS');
   const seen = new Set();
   return raw.map(s => {
+    if (typeof s?.name === 'string' && s.name.includes('/')) fail('SLASH_LABEL_REFUSED');
     if (!s || Object.keys(s).some(k => !['repo', 'name', 'color', 'description'].includes(k)) || !names.has(s.repo + ':' + s.name) ||
       !/^#?[a-fA-F0-9]{6}$/.test(s.color ?? '') || typeof s.description !== 'string' || !s.description.trim() || s.description.length > 500 || /[\x00-\x1f\x7f]/.test(s.description)) fail('INVALID_BATCH_LABELS');
     const key = s.repo + ':' + s.name; if (seen.has(key)) fail('DUPLICATE_BATCH_LABEL'); seen.add(key);

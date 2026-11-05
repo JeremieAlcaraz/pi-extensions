@@ -58,7 +58,7 @@ for(const [name,change,code] of [
  ['priority invalid',f=>f.priority='high','INVALID_QUALIFICATION'],
  ['complexity invalid',f=>f.complexity='c9','INVALID_QUALIFICATION'],
  ['contradictory extra family',f=>f.extraLabels=['type:bug'],'CONTRADICTORY_LABELS'],
- ['legacy write label',f=>f.extraLabels=['area/api'],'CONTRADICTORY_LABELS'],
+ ['legacy write label',f=>f.extraLabels=['area/api'],'SLASH_LABEL_REFUSED'],
  ['umbrella on task',f=>f.extraLabels=['role:umbrella'],'CONTRADICTORY_LABELS'],
  ['reserved marker',f=>f.context='<!-- pi-gitea-author:fake -->','RESERVED_MARKER'],
  ['unexpected credential field',f=>f.token='PRIVATE','INVALID_DRAFT'],

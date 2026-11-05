@@ -51,7 +51,7 @@ for(const [name,n,a,b,code] of [
  ['parent cycle','lot-issues.md','| | | | | open | |','| | EPIC-LOCAL | | | open | |','PARENT_CYCLE'],
  ['bad context','lot-issues.md','owner/context#23','https://evil.example/#23','INVALID_RELATED_REFERENCE'],
  ['duplicate type','lot-issues.md','type:task,priority:p2','type:task,type:epic,priority:p2','CONTRADICTORY_FACTORY_LABELS'],
- ['legacy writes','lot-issues.md','priority:p2','prio/high','INVALID_FACTORY_LABELS'],
+ ['legacy writes','lot-issues.md','priority:p2','prio/high','SLASH_LABEL_REFUSED'],
  ['closed unbound','lot-issues.md','| | | | | open | |','| | | | | closed | |','INVALID_FACTORY_BINDING'],
  ['malformed number','lot-issues.md','| | | | | open | |','| | | 01 | https://forge.example/owner/main/issues/1 | open | |','INVALID_FACTORY_ID'],
  ['second principal','lot-issues.md','type:epic,priority:p2','type:epic,role:umbrella,priority:p2','INVALID_PRINCIPAL_ROOT'],

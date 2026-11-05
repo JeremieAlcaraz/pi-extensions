@@ -28,7 +28,7 @@ Pour les issues non hiérarchiques, `type:feature` / `type:refactor` peuvent êt
 
 ## Labels
 
-Nouvelles écritures : **deux-points**, jamais slash.
+Seule notation admise : **deux-points** (`famille:valeur`). Les helpers refusent tout nom de label contenant `/` dans un brouillon, un plan Factory ou un bootstrap (`SLASH_LABEL_REFUSED`).
 
 - Un type principal cohérent avec le titre.
 - Une priorité : `priority:p0` critique, `p1` haute, `p2` normale, `p3` faible.
@@ -55,7 +55,7 @@ Relire le catalogue paginé du dépôt ciblé, préserver les labels existants s
 
 Cette préparation explicite précède le dry-run métier : les helpers peuvent toujours exiger les labels préexistants. Ne pas contourner leurs gardes ni rejouer un apply partiel/incertain. Aucun bootstrap pendant une lecture, un refresh Work Graph ou une sélection ; ne pas créer tout le catalogue par anticipation. La permission porte sur les labels, pas sur une nouvelle issue, un claim, une clôture ou un déploiement.
 
-Lire les variantes historiques `type/epic`, `status/ready`, etc., sans les réécrire au simple chargement/rafraîchissement. Ne pas inventer la conversion `priority/high` → p1 : rendre le mapping explicite. En cas de multiples statuts, signaler le conflit ou le réparer dans une mutation expressément autorisée. Aucune migration globale implicite.
+Historique : les anciens labels à barre oblique (`type/epic`, `prio/high`, `status/hold`…) sont migrés par agents#163 avec la correspondance approuvée `prio|priority/high|medium|low` → `priority:p1|p2|p3`, `status/hold` → `status:paused`, `area/x` → `area:x`, les autres valeurs à l'identique. Les dépôts archivés les conservent. Leur lecture de compatibilité reste tolérée jusqu'à la fin de cette migration, sans réécriture au simple chargement/rafraîchissement. En cas de multiples statuts, signaler le conflit ou le réparer dans une mutation expressément autorisée. Aucune migration globale implicite.
 
 ## Epics et umbrellas
 

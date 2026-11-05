@@ -139,6 +139,7 @@ test('peer P2: planned owner displayed as documentary, not assignment permission
  const{p,result}=await apply(t,s,f);const planned=p.issues.find(i=>i.key==='TASK-ONE');assert.equal(planned.plannedOwner,'alice');assert.equal(planned.assignmentExecuted,false);
  assert.equal(result.outcome,'verified');assert(s.state.repos[repo].issues.every(i=>i.assignees.length===0));
 });
+test('bootstrap refuses a slash label name before any write',async()=>{const s=backend();await rejected(()=>batch(s).plan(input(),{labelSpecs:[...labelSpecs,{...labelSpecs[0],name:'type/task'}]}),'SLASH_LABEL_REFUSED');assert.equal(s.state.writes.length,0);});
 test('peer P2: in-scope missing label must have nonblank explicit description',async()=>{
  for(const description of ['', '   ']){const s=backend();await rejected(()=>batch(s).plan(input(),{labelSpecs:labelSpecs.map((l,n)=>n?l:{...l,description})}),'INVALID_BATCH_LABELS');assert.equal(s.state.writes.length,0);}
 });

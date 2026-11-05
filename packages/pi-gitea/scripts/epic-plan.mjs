@@ -55,7 +55,7 @@ export function validateFactory({slug,repo,files,directory}={}){
   if(r.issue_id&&(!/^[1-9]\d*$/.test(r.issue_id)||!number(r.number)))fail('INVALID_FACTORY_ID');
   if((!r.number&&(r.url||r.state==='closed'))||(r.number&&!r.url))fail('INVALID_FACTORY_BINDING');
   if(r.number){const ref=r.repo+'#'+r.number;if(refs.has(ref))fail('DUPLICATE_FACTORY_ID');refs.add(ref);}
-  r.labelNames=split(r.labels);if(new Set(r.labelNames).size!==r.labelNames.length||!r.labelNames.includes('type:'+r.type)||!r.labelNames.some(x=>/^priority:p[0-3]$/.test(x))||!r.labelNames.some(x=>/^complexity:c[1-3]$/.test(x))||r.labelNames.some(x=>! /^(?:type:(?:epic|story|task|bug)|priority:p[0-3]|complexity:c[1-3]|status:(?:ready|in-progress|blocked|review|done|paused|cancelled)|area:[a-z0-9-]+|role:umbrella)$/.test(x)))fail('INVALID_FACTORY_LABELS');
+  r.labelNames=split(r.labels);if(r.labelNames.some(x=>x.includes('/')))fail('SLASH_LABEL_REFUSED');if(new Set(r.labelNames).size!==r.labelNames.length||!r.labelNames.includes('type:'+r.type)||!r.labelNames.some(x=>/^priority:p[0-3]$/.test(x))||!r.labelNames.some(x=>/^complexity:c[1-3]$/.test(x))||r.labelNames.some(x=>! /^(?:type:(?:epic|story|task|bug)|priority:p[0-3]|complexity:c[1-3]|status:(?:ready|in-progress|blocked|review|done|paused|cancelled)|area:[a-z0-9-]+|role:umbrella)$/.test(x)))fail('INVALID_FACTORY_LABELS');
   for(const family of ['type','priority','complexity','status'])if(r.labelNames.filter(x=>x.startsWith(family+':')).length>1)fail('CONTRADICTORY_FACTORY_LABELS');
   r.umbrella=r.labelNames.includes('role:umbrella');if(r.umbrella&&r.type!=='epic')fail('INVALID_UMBRELLA');
   if(r.assignee&&!/^[\w.-]+$/.test(r.assignee))fail('INVALID_PLANNED_OWNER');

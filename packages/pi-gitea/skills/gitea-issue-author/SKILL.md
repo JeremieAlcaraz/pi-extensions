@@ -20,7 +20,7 @@ Annoncer le skill retenu : **gitea-issue-author**. Lire [les conventions](../../
 ## Gardes
 
 - Écritures via API/curl et login Pi-Issues ; jamais `tea issues create`, token en argv ou sortie, native issue type GitHub inventé sur Gitea. Labels canoniques déjà présents ; absence/ambiguïté arrête le helper, pas de bootstrap automatique.
-- Type/priorité/complexité/statut sont les familles qualifiées explicitement ; autres labels conservés, extra area/role ajoutés si valides. Lecture legacy slash tolérée ; gardes umbrella insensibles à la casse sans modifier les noms/IDs existants. Conversion seulement dans la qualification effectivement approuvée, jamais au chargement.
+- Type/priorité/complexité/statut sont les familles qualifiées explicitement ; autres labels conservés, extra area/role ajoutés si valides. Lecture legacy slash tolérée jusqu’à la fin de la migration agents#163, jamais en écriture (`SLASH_LABEL_REFUSED`) ; gardes umbrella insensibles à la casse sans modifier les noms/IDs existants. Conversion seulement dans la qualification effectivement approuvée, jamais au chargement.
 - `ready` retiré avant changement et ajouté en dernier après vérification. Un arrêt partiel reste non prêt : pas de restauration automatique d’un ancien état.
 - Timeout, 5xx, corps illisible, receipt absent : rapporter unknown/partial, réconcilier par lectures sans rejouer. Clé conflictuelle ou plusieurs records : demander décision, aucun delete/close compensatoire. Le helper ne fournit pas de verrou distribué ni d’idempotency key serveur.
 - Ne pas exposer une preuve sensible dans le draft/body/commentaire ; la détection du token connu n’est pas un scanner universel de secrets.
