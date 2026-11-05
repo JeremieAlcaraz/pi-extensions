@@ -52,6 +52,19 @@ function fixture({ transportOverride, labels } = {}) {
   return { client: createClient({ auth, repo: 'owner/repo', transport }), calls, current: () => current,
     setLabels: value => { current = value; } };
 }
+test('label catalog order is stable when Gitea reorders identical labels', async () => {
+  const a = { id: 933, name: 'x' }, b = { id: 808, name: 'y' }, c = { id: 3, name: 'status:review' };
+  let reads = 0;
+  const transport = async request => {
+    const url = new URL(request.url);
+    if (url.searchParams.get('page') !== '1') return response([]);
+    return response(reads++ % 2 ? [c, b, a] : [a, c, b]);
+  };
+  const client = createClient({ auth, repo: 'owner/repo', transport });
+  const first = await client.getLabels(), second = await client.getLabels();
+  assert.deepEqual(first, second);
+  assert.deepEqual(first.map(x => x.id), [3, 808, 933]);
+});
 test('dry-run status has zero write calls', async () => { const f = fixture(); const result = await f.client.setIssueStatus(42, 'review'); assert.equal(result.dryRun, true); assert(f.calls.every(x => x.method === 'GET')); assert.equal(f.current().length, 3); });
 test('mutation request defaults to dry-run without transport', async () => { const client = createClient({ auth, repo: 'owner/repo', transport: () => assert.fail('write executed') }); assert.equal((await client.request('POST', client.base + '/issues', { title: 'test' })).dryRun, true); });
 async function applyApproved(client) {

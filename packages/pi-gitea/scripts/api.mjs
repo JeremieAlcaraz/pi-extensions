@@ -175,7 +175,8 @@ export function createClient({ auth, repo, transport = curlTransport(), maxPages
   const getLabels = async () => {
     const labels = await list(base + '/labels');
     if (labels.some(x => !validLabel(x))) fail('INVALID_LABELS');
-    return labels;
+    // Gitea ne garantit pas l'ordre entre deux lectures : trier rend les comparaisons de catalogue stables.
+    return labels.sort((a, b) => a.id - b.id);
   };
   async function setIssueStatus(number, status, { apply = false, expectedFingerprint } = {}) {
     if (!STATUSES.includes(status)) fail('INVALID_STATUS');
