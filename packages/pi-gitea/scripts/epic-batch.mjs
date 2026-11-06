@@ -14,6 +14,19 @@ const normalizedIssue = i => ({ ...i, labels: labelSort(i.labels) });
 const color = s => typeof s === 'string' ? s.replace(/^#/, '').toLowerCase() : null;
 const mark = key => '<!-- factory:' + key + ' -->';
 const hasKey = (i, key) => outsideFences(i.body).split('\n').filter(l => l === mark(key)).length;
+// Drift checks cover only what the lot owns: issues carrying one of its keys (wherever they
+// appear, so a duplicate created elsewhere still stops it), its reference contexts and the
+// labels it uses. Other activity in a shared repository is not drift, nor is a comment or
+// citation that only moves updated_at/comments on a lot issue. Titles, bodies, labels,
+// state and assignees of lot issues stay strictly compared.
+const VOLATILE = ['updated_at', 'comments'];
+function lotView(facts, input, contexts = []) {
+  const b = validateFactory(input), names = new Set(b.rows.flatMap(r => r.labelNames.map(n => r.repo + ':' + n)));
+  return Object.fromEntries(Object.entries(facts).map(([r, f]) => [r, {
+    issues: f.issues.filter(i => b.rows.some(row => hasKey(i, row.key)) || contexts.some(c => c.repo === r && c.number === i.number))
+      .map(i => Object.fromEntries(Object.entries(i).filter(([k]) => !VOLATILE.includes(k)))),
+    labels: f.labels.filter(l => names.has(r + ':' + l.name)) }]));
+}
 function bindingInput(input, facts) {
   const b = validateFactory(input), bindings = new Map();
   for (const r of b.rows) {
@@ -231,7 +244,7 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
     if (resumeFrom && (resumeFrom.kind !== 'pi-gitea-batch-journal-v1' || resumeFrom.plan?.forge !== forge || resumeFrom.plan?.authority !== authority ||
       resumeFrom.plan?.intentDigest !== intent || !['unknown', 'partial', 'started', 'rejected', 'not-attempted'].includes(resumeFrom.outcome))) fail('BATCH_RESUME_SCOPE_CHANGED');
     const view = { version: 1, action: 'batch-sync', dryRun: true, forge, authority, input: copy(input), labelSpecs: labels,
-      writeback, ...(referenceEffects ? { referenceEffects: { actor: referenceActor, timestampsOnly: true, timelineProofRequired: true, ...(documentaryReferences ? { documentaryReferences: true, verifiedSourceProjections: true } : {}) }, referenceContexts } : {}), intentDigest: intent, sourceFingerprint: b.sourceFingerprint, sourceDigest: await batchSourceDigest(), repos, factsDigest: digest(facts),
+      writeback, ...(referenceEffects ? { referenceEffects: { actor: referenceActor, timestampsOnly: true, timelineProofRequired: true, ...(documentaryReferences ? { documentaryReferences: true, verifiedSourceProjections: true } : {}) }, referenceContexts } : {}), intentDigest: intent, sourceFingerprint: b.sourceFingerprint, sourceDigest: await batchSourceDigest(), repos, factsDigest: digest(lotView(facts, input, referenceContexts)),
       missingLabels: missing, issues: bodies, order: orderRows(b.rows).map(r => r.key), backlinks: b.rows.filter(r => b.rows.some(c => c.parent_key === r.key)).map(r => r.key),
       localWriteback: writeback ? join(b.directory, 'lot-issues.md') : null, resumeFrom: resumeFrom ? digest(resumeFrom) : null,
       limits: { rows: 50, repos: 16 }, permissions: { createOrSyncDeclaredIssues: true, bootstrapExactMissingLabels: true, backlinks: true,
@@ -253,7 +266,8 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
         if (expectedSource.directory && validateFactory(await reader(expectedSource.directory, authority)).sourceFingerprint !== approved.sourceFingerprint) fail('BATCH_LOCAL_SOURCE_CHANGED');
       };
       await sourceCheck();
-      const facts = await collect(approved.repos); if (digest(facts) !== approved.factsDigest) fail('BATCH_FACTS_CHANGED');
+      const view = facts => lotView(facts, approved.input, approved.referenceContexts);
+      const facts = await collect(approved.repos); if (digest(view(facts)) !== approved.factsDigest) fail('BATCH_FACTS_CHANGED');
       ctx = { expected: facts, queue: [], guardError: null, writes: 0, acknowledged: false };
       try { journalHandle = await open(journalPath, 'wx', 0o600); } catch { fail('BATCH_JOURNAL_EXISTS_OR_UNWRITABLE'); }
       state = { kind: 'pi-gitea-batch-journal-v1', plan: approved, outcome: 'started', receipts: [], at: new Date().toISOString(), replay: false };
@@ -264,7 +278,11 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
         headerWritten = true; savedReceipts = state.receipts.length;
       };
       await checkpoint();
-      const check = async () => { await sourceCheck(); if (stable(await collect(approved.repos)) !== stable(ctx.expected)) fail('BATCH_EXTERNAL_DRIFT'); };
+      const check = async () => {
+        await sourceCheck(); const current = await collect(approved.repos);
+        if (stable(view(current)) !== stable(view(ctx.expected))) fail('BATCH_EXTERNAL_DRIFT');
+        ctx.expected = current;
+      };
       const guarded = async req => {
         if (req.method === 'GET') return transport ? transport(req) : defaultTransport(req);
         try {
@@ -301,14 +319,14 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
             const n = Number(match[1]), old = expected[r].issues.find(i => i.number === n), actual = updated[r].issues.find(i => i.number === n);
             if (!old || !actual) fail('BATCH_PATCH_NOT_VERIFIED', 'partial');
             const wanted = { ...old, ...(Object.hasOwn(next.data,'title') ? { title: next.data.title } : {}), body: next.data.body,
-              updated_at: actual.updated_at, content_version: actual.content_version };
+              ...Object.fromEntries(VOLATILE.filter(k => Object.hasOwn(actual, k)).map(k => [k, actual[k]])), content_version: actual.content_version };
             if (stable(wanted) !== stable(actual)) fail('BATCH_PATCH_NOT_VERIFIED', 'partial');
             expected[r].issues = expected[r].issues.map(i => i.number === n ? actual : i);
           }
           const sourceNumber = next.method === 'POST' ? receipt?.number : Number(next.endpoint.split('/').at(-1));
           const source = updated[r].issues.find(i => i.number === sourceNumber);
           const referenceReceipts = await acknowledgeReferences(expected, updated, next, referenceBefore, source);
-          if (stable(expected) !== stable(updated)) fail('BATCH_POSTFLIGHT_DIVERGENCE', 'partial');
+          if (stable(view(expected)) !== stable(view(updated))) fail('BATCH_POSTFLIGHT_DIVERGENCE', 'partial');
           ctx.expected = updated; ctx.queue.shift(); ctx.writes++;
           state.receipts.push({ method: req.method, endpoint: next.endpoint, key: next.key ?? null, id: receipt?.id ?? null, number: receipt?.number ?? null, verified: true }, ...referenceReceipts);
           await checkpoint(); return res;
@@ -386,7 +404,7 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
       }
       // Local source check now expects ONLY our verified binding patch.
       if (approved.writeback && validateFactory(await reader(expectedSource.directory,authority)).sourceFingerprint !== validateFactory(runtime).sourceFingerprint) fail('BATCH_WRITEBACK_NOT_VERIFIED','partial');
-      if (stable(await collect(approved.repos)) !== stable(ctx.expected)) fail('BATCH_EXTERNAL_DRIFT','partial');
+      if (stable(view(await collect(approved.repos))) !== stable(view(ctx.expected))) fail('BATCH_EXTERNAL_DRIFT','partial');
       state.outcome = 'verified'; state.at = new Date().toISOString(); state.changed = ctx.writes > 0 || localChanged;
       state.bindings = validateFactory(runtime).rows.map(r=>({key:r.key,repo:r.repo,number:r.number,url:r.url,state:r.state})); state.writeback = runtime.files['lot-issues.md'];
       await checkpoint(); return { ...state, plan: undefined, fingerprint, remoteWrites: ctx.writes, localChanged, gitExecuted: false };

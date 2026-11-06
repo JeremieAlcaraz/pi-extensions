@@ -8,7 +8,7 @@ import {backend,auth,forge,repo} from './fixtures/epic-batch/server.mjs';
 import {input,labelSpecs} from './fixtures/epic-batch/scenarios.mjs';
 async function disk(t){const root=await mkdtemp(join(tmpdir(),'batch-cli-reference-')),dir=join(root,'epic-batch-example');await mkdir(dir);t.after(()=>rm(root,{recursive:true,force:true}));for(const[name,body]of Object.entries(input().files))await writeFile(join(dir,name),body);return dir;}
 const base=['--origin',forge,'--repo',repo],flags=['--reference-effects','--reference-actor','owner'];
-test('CLI reference profile resumes a partial lot without recreating issue14',async t=>{
+test('CLI default profile tolerates Gitea reference timestamps; reference profile reconciles read-only',async t=>{
  const dir=await disk(t),s=backend(),events=new Map();let eventId=900,time=0;
  s.state.repos[repo].labels=labelSpecs.map((l,n)=>({...l,id:n+1}));for(let n=1;n<=13;n++)s.create(repo,{title:'Unrelated '+n,body:'Protected '+n,labels:[]});
  const old=structuredClone(s.state.repos[repo].issues),transport=async q=>{
@@ -29,11 +29,8 @@ test('CLI reference profile resumes a partial lot without recreating issue14',as
  const messages=[],options={out:v=>messages.push(JSON.parse(v)),authLoader:async()=>auth,factory:o=>createEpicBatch({...o,transport})};
  const initial=join(dir,'strict.json'),failed=join(dir,'failed.jsonl');
  assert.equal(await cli(['plan',...base,'--dir',dir,'--output',initial],options),0,JSON.stringify(messages.at(-1)));const p=JSON.parse(await readFile(initial));
- assert.equal(await cli(['apply',...base,'--plan',initial,'--expected-fingerprint',p.fingerprint,'--approved','--journal',failed],options),1);assert.equal(messages.at(-1).outcome,'partial');assert.equal((await readBatchJournal(failed)).outcome,'partial');assert.equal(s.state.repos[repo].issues.find(i=>i.number===14).body.includes('factory:EPIC-ROOT'),true);
- const resumed=join(dir,'resumed.json'),success=join(dir,'success.jsonl');
- assert.equal(await cli(['plan',...base,'--dir',dir,'--output',resumed,'--resume-from',failed,...flags],options),0,JSON.stringify(messages.at(-1)));const approved=JSON.parse(await readFile(resumed));assert.equal(approved.referenceEffects.actor,'owner');assert.equal(approved.issues.find(i=>i.key==='EPIC-ROOT').existingNumber,14);assert(approved.resumeFrom);
- assert.equal(await cli(['apply',...base,'--plan',resumed,'--expected-fingerprint',approved.fingerprint,'--approved','--journal',success,'--resume-from',failed],options),0,JSON.stringify(messages.at(-1)));assert.equal(messages.at(-1).outcome,'verified');
- assert.equal(s.state.writes.filter(q=>q.method==='POST'&&q.path==='/issues').length,7);assert.equal(s.state.repos[repo].issues.length,20);assert.deepEqual(s.state.repos[repo].issues.slice(0,13),old);assert.equal((await readBatchJournal(failed)).outcome,'partial');
+ assert.equal(await cli(['apply',...base,'--plan',initial,'--expected-fingerprint',p.fingerprint,'--approved','--journal',failed],options),0,JSON.stringify(messages.at(-1)));assert.equal(messages.at(-1).outcome,'verified');assert.equal(s.state.repos[repo].issues.find(i=>i.number===14).body.includes('factory:EPIC-ROOT'),true);
+ assert.equal(s.state.writes.filter(q=>q.method==='POST'&&q.path==='/issues').length,7);assert.equal(s.state.repos[repo].issues.length,20);assert.deepEqual(s.state.repos[repo].issues.slice(0,13),old);assert.equal((await readBatchJournal(failed)).outcome,'verified');
  const count=s.state.writes.length,reconciled=join(dir,'reconciled.json');assert.equal(await cli(['reconcile',...base,'--dir',dir,'--output',reconciled,...flags],options),0);assert.equal(s.state.writes.length,count);assert.equal(JSON.parse(await readFile(reconciled)).plan.referenceEffects.actor,'owner');
 });
 test('CLI incomplete or override reference options refuse before auth',async t=>{

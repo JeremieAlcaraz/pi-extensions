@@ -55,7 +55,8 @@ async function setup(t,mode='valid',enabled=true){
  const path=join(dir,'attempt.jsonl'),run=()=>batch.apply(plan,{humanApproved:true,expectedFingerprint:plan.fingerprint,journalPath:path});
  return{s,batch,plan,path,run,setMode:value=>{mode=value;}};
 }
-test('default batch keeps strict timestamp drift refusal',async t=>{const c=await setup(t,'valid',false);await assert.rejects(c.run,e=>e.code==='BATCH_POSTFLIGHT_DIVERGENCE');});
+test('default batch tolerates timestamp-only reference bumps on lot issues',async t=>{const c=await setup(t,'valid',false);assert.equal((await c.run()).outcome,'verified');});
+test('reference policy ignores a timestamp-only bump outside the proven references',async t=>{const c=await setup(t,'unrelated');assert.equal((await c.run()).outcome,'verified');});
 test('opt-in requires actor and plan-bound policy',()=>{
  for(const options of[{referenceEffects:true},{referenceEffects:'yes',referenceActor:ACTOR},{referenceActor:ACTOR},{referenceEffects:true,referenceActor:'bad/actor'}])assert.throws(()=>createEpicBatch({auth,repo:REPO,...options}),e=>e.code==='INVALID_REFERENCE_POLICY');
 });
@@ -73,7 +74,7 @@ test('partial journal binds a fresh resume that patches backlinks without recrea
  assert.equal(r.outcome,'verified');assert.equal(r.remoteWrites,1);assert(c.s.state.writes.slice(before).every(w=>w.method==='PATCH'));
  assert.equal((await readBatchJournal(c.path)).outcome,'partial');
 });
-for(const mode of['absent','deleted-old','changed-old','duplicate','body-drift','state-drift','version-drift','label-drift','unrelated','actor','source-id','source-number','repo','source-url','receiver-url','autoclose','comment','time','created-time'])test('reference policy still refuses '+mode,async t=>{
+for(const mode of['absent','deleted-old','changed-old','duplicate','body-drift','state-drift','version-drift','label-drift','actor','source-id','source-number','repo','source-url','receiver-url','autoclose','comment','time','created-time'])test('reference policy still refuses '+mode,async t=>{
  const c=await setup(t,mode);await assert.rejects(c.run,e=>['BATCH_REFERENCE_NOT_VERIFIED','BATCH_POSTFLIGHT_DIVERGENCE','AMBIGUOUS_REFERENCE_TIMELINE'].includes(e.code));
  const writes=c.s.state.writes.length;assert.equal((await readBatchJournal(c.path)).outcome,'partial');await assert.rejects(c.run);assert.equal(c.s.state.writes.length,writes);
 });

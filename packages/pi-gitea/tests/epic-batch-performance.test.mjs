@@ -82,7 +82,7 @@ test('failed concurrent inventory awaits all pending reads before rejecting', as
   assert.equal(s.state.writes.length, 0);
 });
 
-test('drift in another repository after a write still blocks the entire batch', async t => {
+test('drift on a lot label in another repository after a write still blocks the entire batch', async t => {
   const s = backend(), { value, labels } = await multiInput();
   const b = createEpicBatch({ auth, repo, transport: s.transport });
   const p = await b.plan(value, { labelSpecs: labels });
@@ -90,7 +90,7 @@ test('drift in another repository after a write still blocks the entire batch', 
   s.state.hook = call => {
     if (call.method === 'POST' && once) {
       once = false;
-      s.state.repos['owner/second'].labels.push({ id: 9999, name: 'external:drift', color: 'ffffff', description: 'Concurrent writer' });
+      s.state.repos['owner/second'].labels.push({ id: 9999, name: labels.find(l => l.repo === 'owner/second').name, color: 'ffffff', description: 'Concurrent writer' });
     }
   };
   const journalPath = join(await directory(t), 'attempt.jsonl');
