@@ -30,6 +30,9 @@ export interface AttachedSessionBridgeOptions {
   reconnectDelayMs?: number;
   heartbeatIntervalMs?: number;
   socketTokenPath?: string;
+  /** Footer status key and label, so several channel daemons can attach to one Pi session. */
+  statusKey?: string;
+  channelLabel?: string;
   getAuthToken?: () => string | undefined;
   createClient?: (handlers: {
     onMessage: (message: DaemonMessage) => void | Promise<void>;
@@ -81,7 +84,7 @@ export class AttachedSessionBridge {
     }
     this.client?.stop();
     this.client = undefined;
-    this.context?.ui.setStatus("pi-telegram-attached", undefined);
+    this.context?.ui.setStatus(this.statusKey(), undefined);
     this.context = undefined;
     this.runtime = undefined;
     this.active = undefined;
@@ -215,15 +218,23 @@ export class AttachedSessionBridge {
   }
 
   private handleError(error: Error): void {
-    this.context?.ui.setStatus("pi-telegram-attached", "telegram: socket error");
-    if (process.env.PI_TELEGRAM_DEBUG === "1") console.error("[pi-telegram-attached]", error.message);
+    this.context?.ui.setStatus(this.statusKey(), `${this.channelLabel()}: socket error`);
+    if (process.env.PI_TELEGRAM_DEBUG === "1") console.error(`[${this.statusKey()}]`, error.message);
   }
 
   private setStatus(connected: boolean): void {
     this.context?.ui.setStatus(
-      "pi-telegram-attached",
-      connected ? "telegram: attached" : "telegram: disconnected",
+      this.statusKey(),
+      connected ? `${this.channelLabel()}: attached` : `${this.channelLabel()}: disconnected`,
     );
+  }
+
+  private statusKey(): string {
+    return this.options.statusKey ?? "pi-telegram-attached";
+  }
+
+  private channelLabel(): string {
+    return this.options.channelLabel ?? "telegram";
   }
 
   private sendHeartbeat(): void {
