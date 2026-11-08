@@ -142,9 +142,10 @@ function renderFactoryBlock(b,r,forge,{symbolic=false}={}){
  if(block.length>48000)fail('PLAN_BODY_TOO_LARGE');return block;
 }
 /** Preview the exact final bodies, retaining external prose; unresolved IDs are explicit symbols. */
-export function previewFactory(input,forge,issuesByRepo={}){
+export function previewFactory(input,forge,issuesByRepo={}, {reviseReady=false,keys=null}={}){
  forge=origin(forge);const b=validateFactory(input);
- return b.rows.map(r=>{
+ if(typeof reviseReady!=='boolean'||keys!==null&&(!Array.isArray(keys)||keys.some(k=>!b.rows.some(r=>r.key===k))))fail('INVALID_FACTORY_PREVIEW');
+ return b.rows.filter(r=>keys===null||keys.includes(r.key)).map(r=>{
   const existing=(issuesByRepo[r.repo]??[]).find(i=>i.number===r.number);
   if(r.number&&(!existing||markerCount(existing.body,r)!==1))fail('BOUND_FACTORY_ID_CONFLICT');
   if(r.number&&r.url!==forge+'/'+r.repo+'/issues/'+r.number)fail('FACTORY_URL_MISMATCH');
@@ -154,12 +155,12 @@ export function previewFactory(input,forge,issuesByRepo={}){
   checkParentOpen(r,b,existing,body,p=>(issuesByRepo[p.repo]??[]).find(i=>i.number===p.number));
   if(existing){
    checkKind(existing,r);checkParents(existing.body,r,b);
+   if(reviseReady){const related=s=>outsideFences(s).split('\n').filter(x=>/^Related umbrella:/i.test(x));if(existing.title!==r.title)fail('FACTORY_UPDATE_REQUIRES_UNQUALIFIED_ISSUE');if(stable(related(existing.body))!==stable(related(body)))fail('FACTORY_RELATED_CONTEXT_CHANGED');}
    if(existing.title!==r.title||existing.body!==body){
     if(!Number.isSafeInteger(existing.content_version)||existing.content_version<0)fail('CONTENT_VERSION_REQUIRED');
-    const statuses=existing.labels.filter(l=>/^status[/:]/i.test(l.name)),ready=r.type==='epic'&&statuses.length===1&&/^status[/:]ready$/i.test(statuses[0].name);
-    if(existing.state!=='open'||(existing.assignees??[]).length||statuses.length&&!ready)fail('FACTORY_UPDATE_REQUIRES_UNQUALIFIED_ISSUE');
-    // Symbolic references exist only in the preview; single-key writes stay numeric.
-    if(ready){if(existing.title!==r.title)fail('FACTORY_UPDATE_REQUIRES_UNQUALIFIED_ISSUE');body=onlyBacklinks(existing.body,body,r,forge,{symbolic:true});}
+    const statuses=existing.labels.filter(l=>/^status[/:]/i.test(l.name)),ready=statuses.length===1&&/^status[/:]ready$/i.test(statuses[0].name);
+    if(existing.state!=='open'||(existing.assignees??[]).length||statuses.length&&(!ready||(!reviseReady&&r.type!=='epic')))fail('FACTORY_UPDATE_REQUIRES_UNQUALIFIED_ISSUE');
+    if(ready){if(existing.title!==r.title)fail('FACTORY_UPDATE_REQUIRES_UNQUALIFIED_ISSUE');if(reviseReady){const related=s=>outsideFences(s).split('\n').filter(x=>/^Related umbrella:/i.test(x));if(stable(related(existing.body))!==stable(related(body)))fail('FACTORY_RELATED_CONTEXT_CHANGED');}else body=onlyBacklinks(existing.body,body,r,forge,{symbolic:true});}
    }
   }
   return {key:r.key,repo:r.repo,type:r.type,title:r.title,labels:r.labelNames,parentKey:r.parent_key||null,plannedOwner:r.assignee||null,assignmentExecuted:false,existingNumber:r.number,body};
@@ -171,7 +172,7 @@ export function createEpicPlanner({auth,repo,transport,...pagination}={}){
  const url=(r,n)=>forge+'/'+r.repo+'/issues/'+n;
  function bundle(input){const b=validateFactory({...input,repo:authority});if(stable(b.files).includes(auth.token.trim()))fail('CREDENTIAL_IN_FACTORY');for(const r of b.rows)if(r.number&&r.url!==url(r,r.number))fail('FACTORY_URL_MISMATCH');return b;}
  const render=(b,r)=>renderFactoryBlock(b,r,forge);
- async function prepare(input,key,writebackRequested){
+ async function prepare(input,key,writebackRequested,reviseReady){
   const b=bundle(input),r=b.rows.find(x=>x.key===key);if(!r)fail('UNKNOWN_FACTORY_KEY');if(writebackRequested&&!b.directory)fail('WRITEBACK_SCOPE_REQUIRED');
   const facts={};for(const name of [...new Set(b.rows.map(x=>x.repo))].sort()){
    const c=client(name),issues=await c.list(c.base+'/issues?state=all&type=issues'),catalog=await c.getLabels();issues.forEach(issueShape);
@@ -200,32 +201,36 @@ export function createEpicPlanner({auth,repo,transport,...pagination}={}){
   const labels=r.labelNames.map(name=>{const hits=facts[r.repo].catalog.filter(l=>l.name===name);if(hits.length!==1)fail(hits.length?'AMBIGUOUS_LABEL':'LABEL_MISSING');return hits[0];});
   if(facts[r.repo].issues.some(i=>i.number!==existing?.number&&i.title.trim().toLowerCase()===r.title.toLowerCase()))fail('DUPLICATE_TITLE');
   const operations=[];let updateScope='none';
-  if(!existing){if(r.state!=='open'||r.labelNames.some(x=>/^status:/.test(x)&&x!=='status:ready'))fail('INVALID_NEW_ISSUE_PHASE');updateScope='create';operations.push({method:'POST',repo:r.repo,endpoint:c.base+'/issues',data:{title:r.title,body,labels:labels.map(x=>x.id)}});}
+  if(!existing){if(reviseReady)fail('FACTORY_REVISION_REQUIRES_EXISTING_ISSUE');if(r.state!=='open'||r.labelNames.some(x=>/^status:/.test(x)&&x!=='status:ready'))fail('INVALID_NEW_ISSUE_PHASE');updateScope='create';operations.push({method:'POST',repo:r.repo,endpoint:c.base+'/issues',data:{title:r.title,body,labels:labels.map(x=>x.id)}});}
   else{
    checkKind(existing,r);
+   if(reviseReady){checkParents(existing.body,r,b);const related=s=>outsideFences(s).split('\n').filter(x=>/^Related umbrella:/i.test(x));if(existing.title!==r.title)fail('FACTORY_UPDATE_REQUIRES_UNQUALIFIED_ISSUE');if(stable(related(existing.body))!==stable(related(body)))fail('FACTORY_RELATED_CONTEXT_CHANGED');}
    if(existing.title!==r.title||existing.body!==body){
-    const statuses=existing.labels.filter(l=>/^status[/:]/i.test(l.name)),ready=r.type==='epic'&&statuses.length===1&&/^status[/:]ready$/i.test(statuses[0].name);
-    if(existing.state!=='open'||(existing.assignees??[]).length||statuses.length&&!ready)fail('FACTORY_UPDATE_REQUIRES_UNQUALIFIED_ISSUE');
-    if(ready){if(existing.title!==r.title)fail('FACTORY_UPDATE_REQUIRES_UNQUALIFIED_ISSUE');body=onlyBacklinks(existing.body,body,r,forge);updateScope='backlinks-only';}
-    else updateScope='managed-body';
+    const statuses=existing.labels.filter(l=>/^status[/:]/i.test(l.name)),ready=statuses.length===1&&/^status[/:]ready$/i.test(statuses[0].name);
+    if(existing.state!=='open'||(existing.assignees??[]).length||statuses.length&&(!ready||(!reviseReady&&r.type!=='epic')))fail('FACTORY_UPDATE_REQUIRES_UNQUALIFIED_ISSUE');
+    if(ready){
+     if(existing.title!==r.title)fail('FACTORY_UPDATE_REQUIRES_UNQUALIFIED_ISSUE');
+     if(reviseReady){checkParents(existing.body,r,b);const related=s=>outsideFences(s).split('\n').filter(x=>/^Related umbrella:/i.test(x));if(stable(related(existing.body))!==stable(related(body)))fail('FACTORY_RELATED_CONTEXT_CHANGED');updateScope='ready-managed-body';}
+     else {body=onlyBacklinks(existing.body,body,r,forge);updateScope='backlinks-only';}
+    } else updateScope='managed-body';
     if(!Number.isSafeInteger(existing.content_version)||existing.content_version<0)fail('CONTENT_VERSION_REQUIRED');
     // A ready epic sends body/version only; the title and all qualification fields stay untouched.
     if(body!==existing.body||existing.title!==r.title)operations.push({method:'PATCH',repo:r.repo,endpoint:c.base+'/issues/'+existing.number,data:{...(ready?{}:{title:r.title}),body,content_version:existing.content_version}});
    }
   }
-  const snapshot={source:b.sourceFingerprint,facts,existing:existing?normalized(existing):null,operations,writebackRequested,updateScope};
+  const snapshot={source:b.sourceFingerprint,facts,existing:existing?normalized(existing):null,operations,writebackRequested,updateScope,...(reviseReady?{reviseReady:true}:{})};
   return {b,r,c,existing,labels,body,plan:{dryRun:true,action:'sync',forge,authority,key,operations,updateScope,localWritebackPlanned:writebackRequested,writebackFile:b.directory?join(b.directory,'lot-issues.md'):null,sourceFingerprint:b.sourceFingerprint,fingerprint:digest({version:1,forge,authority,snapshot}),writebackFields:['issue_id','url','state'],dependenciesMutated:false}};
  }
  function writeback(b,r,i){const lines=[...b.rawLines],cells=b.cols.map(k=>k==='issue_id'?String(i.number):k==='url'?url(r,i.number):k==='state'?i.state:(r[k]??''));lines[r.line]='| '+cells.join(' | ')+' |'+(b.rawLines[r.line].endsWith('\r')?'\r':'');return lines.join('\n');}
- async function sync(input,key,{apply=false,expectedFingerprint,writebackRequested=false}={}){
-  if(typeof apply!=='boolean'||typeof writebackRequested!=='boolean')fail('INVALID_APPLY');if(apply&&!/^[a-f0-9]{64}$/.test(expectedFingerprint??''))fail('APPROVED_PLAN_REQUIRED');
+ async function sync(input,key,{apply=false,expectedFingerprint,writebackRequested=false,reviseReady=false}={}){
+  if(typeof apply!=='boolean'||typeof writebackRequested!=='boolean'||typeof reviseReady!=='boolean')fail('INVALID_APPLY');if(apply&&!/^[a-f0-9]{64}$/.test(expectedFingerprint??''))fail('APPROVED_PLAN_REQUIRED');
   if(busy)fail('LOCAL_OPERATION_IN_PROGRESS');busy=true;let acknowledged=false;
   try{
-   const p=await prepare(input,key,writebackRequested);if(!apply)return p.plan;if(!['ready','in_progress','done'].includes(p.b.status))fail('PLAN_NOT_ACCEPTED');if(p.b.status==='done'&&p.plan.operations.length)fail('COMPLETED_PLAN_MUTATION');if(p.plan.fingerprint!==expectedFingerprint)fail('APPROVED_PLAN_CHANGED');
-   const fresh=await prepare(input,key,writebackRequested);if(fresh.plan.fingerprint!==p.plan.fingerprint)fail('FACTS_CHANGED');
+   const p=await prepare(input,key,writebackRequested,reviseReady);if(!apply)return p.plan;if(!['ready','in_progress','done'].includes(p.b.status))fail('PLAN_NOT_ACCEPTED');if(p.b.status==='done'&&p.plan.operations.length)fail('COMPLETED_PLAN_MUTATION');if(p.plan.fingerprint!==expectedFingerprint)fail('APPROVED_PLAN_CHANGED');
+   const fresh=await prepare(input,key,writebackRequested,reviseReady);if(fresh.plan.fingerprint!==p.plan.fingerprint)fail('FACTS_CHANGED');
    let i=fresh.existing;
    for(const op of fresh.plan.operations){
-    if(fresh.plan.updateScope==='backlinks-only'){const latest=issueShape(await fresh.c.getIssue(fresh.existing.number));if(stable(normalized(latest))!==stable(normalized(fresh.existing)))fail('ISSUE_CHANGED');}
+    if(reviseReady||fresh.plan.updateScope==='backlinks-only'){const latest=issueShape(await fresh.c.getIssue(fresh.existing.number));if(stable(normalized(latest))!==stable(normalized(fresh.existing)))fail('ISSUE_CHANGED');}
     const receipt=await fresh.c.request(op.method,op.endpoint,op.data,{apply:true});acknowledged=true;
     const n=op.method==='POST'?receipt?.number:fresh.existing.number;if(!number(n))throw new GiteaError('FACTORY_RECEIPT_UNKNOWN','unknown');
     i=issueShape(await fresh.c.getIssue(n));
@@ -283,13 +288,13 @@ export async function applyWriteback(directory,input,result,{apply=false}={}){
 export async function cli(args,{out=console.log,reader=readFactory,authLoader=loadAuth,factory=createEpicPlanner,writer=applyWriteback}={}){
  try{
   const action=args[0],opts={};if(!['validate','sync','archive-check'].includes(action))fail('USAGE_EPIC_PLAN');
-  for(let n=1;n<args.length;n++){const a=args[n];if(['--apply','--writeback','--global-criteria-accepted'].includes(a)){if(opts[a])fail('USAGE_EPIC_PLAN');opts[a]=true;continue;}if(!['--dir','--repo','--origin','--key','--expected-fingerprint'].includes(a)||Object.hasOwn(opts,a)||!args[n+1]||args[n+1].startsWith('--'))fail('USAGE_EPIC_PLAN');opts[a]=args[++n];}
-  if(!opts['--dir']||!opts['--repo']||action!=='validate'&&!opts['--origin']||action==='sync'&&!opts['--key']||action!=='sync'&&(opts['--apply']||opts['--writeback']||opts['--expected-fingerprint']||opts['--key'])||action!=='archive-check'&&opts['--global-criteria-accepted'])fail('USAGE_EPIC_PLAN');
+  for(let n=1;n<args.length;n++){const a=args[n];if(['--apply','--writeback','--global-criteria-accepted','--revise-ready'].includes(a)){if(opts[a])fail('USAGE_EPIC_PLAN');opts[a]=true;continue;}if(!['--dir','--repo','--origin','--key','--expected-fingerprint'].includes(a)||Object.hasOwn(opts,a)||!args[n+1]||args[n+1].startsWith('--'))fail('USAGE_EPIC_PLAN');opts[a]=args[++n];}
+  if(!opts['--dir']||!opts['--repo']||action!=='validate'&&!opts['--origin']||action==='sync'&&!opts['--key']||action!=='sync'&&(opts['--apply']||opts['--writeback']||opts['--expected-fingerprint']||opts['--key']||opts['--revise-ready'])||action!=='archive-check'&&opts['--global-criteria-accepted'])fail('USAGE_EPIC_PLAN');
   if(opts['--apply']&&!/^[a-f0-9]{64}$/.test(opts['--expected-fingerprint']??''))fail('APPROVED_PLAN_REQUIRED');
   const input=await reader(opts['--dir'],opts['--repo']),validated=validateFactory(input);
   if(action==='validate'){out(JSON.stringify({valid:true,sourceFingerprint:validated.sourceFingerprint,rows:validated.rows.length,authority:validated.authority}));return 0;}
   const auth=await authLoader({expectedOrigin:opts['--origin'],login:'Pi-Issues'}),planner=factory({auth,repo:opts['--repo']});
-  const result=action==='sync'?await planner.sync(input,opts['--key'],{apply:!!opts['--apply'],expectedFingerprint:opts['--expected-fingerprint'],writebackRequested:!!opts['--writeback']}):await planner.archiveCheck(input,{globalCriteriaAccepted:!!opts['--global-criteria-accepted']});
+  const result=action==='sync'?await planner.sync(input,opts['--key'],{apply:!!opts['--apply'],expectedFingerprint:opts['--expected-fingerprint'],writebackRequested:!!opts['--writeback'],reviseReady:!!opts['--revise-ready']}):await planner.archiveCheck(input,{globalCriteriaAccepted:!!opts['--global-criteria-accepted']});
   let output=result;
   if(opts['--writeback']&&opts['--apply']){try{output={...result,localWriteback:await writer(opts['--dir'],input,result,{apply:true})};}catch(e){out(JSON.stringify({error:e instanceof GiteaError?e.code:'WRITEBACK_FAILED',outcome:'partial',remoteOutcome:result.outcome,binding:result.binding,reconcileOnly:true}));return 1;}}
   out(JSON.stringify(output,null,2));return 0;

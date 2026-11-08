@@ -186,9 +186,10 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
     return effects;
   }
   function safe(v) { if (stable(v).includes(token)) fail('CREDENTIAL_IN_BATCH'); }
-  async function plan(input, { labelSpecs = [], writeback = false, resumeFrom = null } = {}) {
+  async function plan(input, { labelSpecs = [], writeback = false, resumeFrom = null, reviseKeys = null } = {}) {
     if (typeof writeback !== 'boolean' || writeback && !input.directory) fail('INVALID_BATCH_WRITEBACK');
     const b = validateFactory(input);
+    if (reviseKeys !== null && (!Array.isArray(reviseKeys) || !reviseKeys.length || new Set(reviseKeys).size !== reviseKeys.length || reviseKeys.some(k => !b.rows.some(r => r.key === k && r.number && r.state === 'open')) || writeback || labelSpecs.length)) fail('INVALID_BATCH_REVISION_SCOPE');
     if (b.authority !== authority) fail('BATCH_AUTHORITY_MISMATCH');
     // Validate declared identities BEFORE bindingInput can fill canonical GET-derived URLs.
     for (const r of b.rows) if (r.number && r.url !== forge + '/' + r.repo + '/issues/' + r.number) fail('FACTORY_URL_MISMATCH');
@@ -212,7 +213,7 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
     }
     referenceContexts.sort((a,b) => (a.repo+'#'+a.number).localeCompare(b.repo+'#'+b.number));
     for (const context of referenceContexts) context.sources.sort();
-    const bodies = previewFactory(bound, forge, Object.fromEntries(Object.entries(facts).map(([r, f]) => [r, f.issues]))).map(p => {
+    const bodies = previewFactory(bound, forge, Object.fromEntries(Object.entries(facts).map(([r, f]) => [r, f.issues])), {reviseReady: reviseKeys !== null, keys: reviseKeys}).map(p => {
       const actual = facts[p.repo].issues.find(i => i.number === p.existingNumber);
       return { ...p, actualLabels: actual?.labels.map(l => l.name) ?? null, actualState: actual?.state ?? null,
         actualAssignees: actual?.assignees ?? null, qualificationPolicy: 'existing labels/state/assignees preserved; no qualification or claim' };
@@ -236,7 +237,7 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
       for (const context of referenceContexts) context.sources.sort();
     }
     const missing = [];
-    for (const r of b.rows) for (const name of r.labelNames) if (!facts[r.repo].labels.some(l => l.name === name) && !missing.some(l => l.repo === r.repo && l.name === name)) {
+    for (const r of b.rows.filter(r => reviseKeys === null || reviseKeys.includes(r.key))) for (const name of r.labelNames) if (!facts[r.repo].labels.some(l => l.name === name) && !missing.some(l => l.repo === r.repo && l.name === name)) {
       const s = labels.find(l => l.repo === r.repo && l.name === name); if (!s) fail('BATCH_LABEL_SPEC_REQUIRED'); missing.push(s);
     }
     for (const p of bodies) if (facts[p.repo].issues.some(i => i.number !== p.existingNumber && i.title.trim().toLowerCase() === p.title.trim().toLowerCase())) fail('DUPLICATE_TITLE');
@@ -244,10 +245,10 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
     if (resumeFrom && (resumeFrom.kind !== 'pi-gitea-batch-journal-v1' || resumeFrom.plan?.forge !== forge || resumeFrom.plan?.authority !== authority ||
       resumeFrom.plan?.intentDigest !== intent || !['unknown', 'partial', 'started', 'rejected', 'not-attempted'].includes(resumeFrom.outcome))) fail('BATCH_RESUME_SCOPE_CHANGED');
     const view = { version: 1, action: 'batch-sync', dryRun: true, forge, authority, input: copy(input), labelSpecs: labels,
-      writeback, ...(referenceEffects ? { referenceEffects: { actor: referenceActor, timestampsOnly: true, timelineProofRequired: true, ...(documentaryReferences ? { documentaryReferences: true, verifiedSourceProjections: true } : {}) }, referenceContexts } : {}), intentDigest: intent, sourceFingerprint: b.sourceFingerprint, sourceDigest: await batchSourceDigest(), repos, factsDigest: digest(lotView(facts, input, referenceContexts)),
-      missingLabels: missing, issues: bodies, order: orderRows(b.rows).map(r => r.key), backlinks: b.rows.filter(r => b.rows.some(c => c.parent_key === r.key)).map(r => r.key),
+      writeback, ...(reviseKeys !== null ? {reviseKeys: [...reviseKeys]} : {}), ...(referenceEffects ? { referenceEffects: { actor: referenceActor, timestampsOnly: true, timelineProofRequired: true, ...(documentaryReferences ? { documentaryReferences: true, verifiedSourceProjections: true } : {}) }, referenceContexts } : {}), intentDigest: intent, sourceFingerprint: b.sourceFingerprint, sourceDigest: await batchSourceDigest(), repos, factsDigest: digest(lotView(facts, input, referenceContexts)),
+      missingLabels: missing, issues: bodies, order: orderRows(b.rows).filter(r => reviseKeys === null || reviseKeys.includes(r.key)).map(r => r.key), backlinks: reviseKeys === null ? b.rows.filter(r => b.rows.some(c => c.parent_key === r.key)).map(r => r.key) : [],
       localWriteback: writeback ? join(b.directory, 'lot-issues.md') : null, resumeFrom: resumeFrom ? digest(resumeFrom) : null,
-      limits: { rows: 50, repos: 16 }, permissions: { createOrSyncDeclaredIssues: true, bootstrapExactMissingLabels: true, backlinks: true,
+      limits: { rows: 50, repos: 16 }, permissions: { createOrSyncDeclaredIssues: reviseKeys === null, reviseSelectedIssues: reviseKeys !== null, bootstrapExactMissingLabels: reviseKeys === null, backlinks: reviseKeys === null,
         claim: false, close: false, dependencies: false, git: false, deployment: false },
       notice: 'Un accord humain sur ce lot exact ; IDs résolus depuis GET réels. Aucune signature de consentement, aucun CAS distribué.' };
     safe(view); return { ...view, fingerprint: digest(view) };
@@ -259,7 +260,7 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
     const { fingerprint, ...content } = approved; if (digest(content) !== fingerprint || approved.forge !== forge || approved.authority !== authority) fail('APPROVED_BATCH_CHANGED');
     busy = true; let attempted = false, journalHandle, state, ctx, checkpoint, savedReceipts = 0, headerWritten = false;
     try {
-      const fresh = await plan(approved.input, { labelSpecs: approved.labelSpecs, writeback: approved.writeback, resumeFrom });
+      const fresh = await plan(approved.input, { labelSpecs: approved.labelSpecs, writeback: approved.writeback, resumeFrom, reviseKeys: approved.reviseKeys ?? null });
       if (fresh.fingerprint !== fingerprint) fail('APPROVED_BATCH_CHANGED');
       if (!['ready', 'in_progress'].includes(validateFactory(approved.input).status)) fail('PLAN_NOT_ACCEPTED');
       const expectedSource = approved.input, sourceCheck = async () => {
@@ -371,7 +372,7 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
       const planner = createEpicPlanner({ auth, repo: authority, transport: plannerTransport, ...pagination });
       for (const key of [...approved.order, ...approved.backlinks]) {
         await check();
-        const p = await planner.sync(runtime, key);
+        const p = await planner.sync(runtime, key, {reviseReady: !!approved.reviseKeys});
         const b = validateFactory(runtime), row = b.rows.find(r => r.key === key);
         ctx.queue = p.operations.map(op => {
           const create = op.method === 'POST' && op.endpoint === '/repos/' + row.repo + '/issues';
@@ -381,13 +382,13 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
             (op.data.title !== undefined && op.data.title !== row.title)) fail('BATCH_OPERATION_OUT_OF_SCOPE');
           return { ...op, repo: row.repo, key };
         });
-        const r = await planner.sync(runtime, key, { apply: true, expectedFingerprint: p.fingerprint });
+        const r = await planner.sync(runtime, key, { apply: true, expectedFingerprint: p.fingerprint, reviseReady: !!approved.reviseKeys });
         if (ctx.queue.length) fail('BATCH_OPERATION_NOT_EXECUTED');
         runtime = { ...runtime, files: { ...runtime.files, 'lot-issues.md': r.writeback } };
         state.receipts.push({ key, binding: r.binding, changed: r.changed, verified: true }); await checkpoint();
       }
       await check();
-      const finalBodies = previewFactory(runtime, forge, Object.fromEntries(Object.entries(ctx.expected).map(([r,f])=>[r,f.issues])));
+      const finalBodies = previewFactory(runtime, forge, Object.fromEntries(Object.entries(ctx.expected).map(([r,f])=>[r,f.issues])), {reviseReady: !!approved.reviseKeys, keys: approved.reviseKeys ?? null});
       for (const item of finalBodies) {
         const actual = ctx.expected[item.repo].issues.find(i=>i.number===item.existingNumber);
         if (!actual || actual.title !== item.title || actual.body !== item.body) fail('BATCH_FINAL_NOT_VERIFIED','partial');
@@ -462,10 +463,10 @@ export async function readBatchJournal(path) {
 export async function cli(args,{out=console.log,authLoader=loadAuth,factory=createEpicBatch}={}) {
   try {
     const [action,...rest]=args,opts={};if(!['plan','apply','reconcile'].includes(action))fail('USAGE_EPIC_BATCH');
-    for(let k=0;k<rest.length;k++){const key=rest[k];if(!['--origin','--repo','--dir','--labels','--output','--plan','--expected-fingerprint','--journal','--resume-from','--writeback','--approved','--reference-effects','--reference-actor','--documentary-references'].includes(key)||Object.hasOwn(opts,key))fail('USAGE_EPIC_BATCH');
+    for(let k=0;k<rest.length;k++){const key=rest[k];if(!['--origin','--repo','--dir','--labels','--output','--plan','--expected-fingerprint','--journal','--resume-from','--writeback','--approved','--reference-effects','--reference-actor','--documentary-references','--revise-keys'].includes(key)||Object.hasOwn(opts,key))fail('USAGE_EPIC_BATCH');
       opts[key]=['--writeback','--approved','--reference-effects','--documentary-references'].includes(key)?true:rest[++k];if(opts[key]===undefined||typeof opts[key]==='string'&&opts[key].startsWith('--'))fail('USAGE_EPIC_BATCH');}
     if(!opts['--origin']||!opts['--repo'])fail('USAGE_EPIC_BATCH');
-    const allowed=action==='apply'?['--origin','--repo','--plan','--expected-fingerprint','--journal','--approved','--resume-from']:['--origin','--repo','--dir','--labels','--writeback','--output','--resume-from','--reference-effects','--reference-actor','--documentary-references'];
+    const allowed=action==='apply'?['--origin','--repo','--plan','--expected-fingerprint','--journal','--approved','--resume-from']:['--origin','--repo','--dir','--labels','--writeback','--output','--resume-from','--reference-effects','--reference-actor','--documentary-references','--revise-keys'];
     if(Object.keys(opts).some(k=>!allowed.includes(k))||action==='apply'&&(!opts['--approved']||!opts['--plan']||!opts['--journal']||!/^[a-f0-9]{64}$/.test(opts['--expected-fingerprint']??''))||action!=='apply'&&(!opts['--dir']||!opts['--output']))fail('USAGE_EPIC_BATCH');
     const referencePolicy=value=>{
       if(value===undefined)return{};
@@ -487,7 +488,8 @@ export async function cli(args,{out=console.log,authLoader=loadAuth,factory=crea
         const result=await batch.apply(approved,{expectedFingerprint:opts['--expected-fingerprint'],humanApproved:true,journalPath:opts['--journal'],resumeFrom});out(JSON.stringify(result,null,2));
       }else{
         const input=await readFactory(opts['--dir'],opts['--repo']),labelSpecs=opts['--labels']?await jsonFile(opts['--labels'],65536):[];
-        const p=action==='plan'?await batch.plan(input,{labelSpecs,writeback:!!opts['--writeback'],resumeFrom}):await batch.reconcile(input,{labelSpecs,writeback:!!opts['--writeback'],resumeFrom});
+        const options={labelSpecs,writeback:!!opts['--writeback'],resumeFrom,reviseKeys:opts['--revise-keys']?.split(',') ?? null};
+        const p=action==='plan'?await batch.plan(input,options):await batch.reconcile(input,options);
         await outputHandle.writeFile(JSON.stringify(p,null,2)+'\n');await outputHandle.sync();out(JSON.stringify({action,readOnly:true,output:opts['--output'],fingerprint:p.fingerprint??p.plan.fingerprint}));
       }
     }finally{if(outputHandle)await outputHandle.close();}
