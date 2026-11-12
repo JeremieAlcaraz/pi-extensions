@@ -109,7 +109,7 @@ export function createEpicBatch({ auth, repo, transport, reader = readFactory, r
     return Object.fromEntries(repos.map(r => [r, facts[r]]));
   }
   async function timeline(r, number) {
-    const c = client(r), events = await c.list(c.base + '/issues/' + number + '/timeline');
+    const c = client(r), events = await c.list(c.base + '/issues/' + number + '/timeline', { allowEmptyTimeline: true });
     if (events.length > 1000 || events.some(e => !Number.isSafeInteger(e?.id) || e.id < 1) || new Set(events.map(e => e.id)).size !== events.length) fail('AMBIGUOUS_REFERENCE_TIMELINE');
     return events;
   }

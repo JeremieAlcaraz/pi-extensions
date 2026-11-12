@@ -148,13 +148,14 @@ export function createClient({ auth, repo, transport = curlTransport(), maxPages
     try { return JSON.parse(body); }
     catch { throw new GiteaError('INVALID_JSON', mutation ? 'unknown' : 'not-attempted'); }
   }
-  async function list(endpoint) {
+  async function list(endpoint, { allowEmptyTimeline = false } = {}) {
     const url = path(endpoint);
     if (url.searchParams.has('page') || url.searchParams.has('limit')) fail('PAGINATION_OWNED_BY_HELPER');
     const all = [], seen = new Set();
     for (let page = 1; page <= maxPages; page++) {
       url.searchParams.set('limit', String(pageSize)); url.searchParams.set('page', String(page));
-      const nilTail = page > 1 && all.length > 0 && /^\/issues\/[1-9]\d*\/timeline$/.test(url.pathname.slice(('/api/v1' + base).length));
+      const isTimeline = /^\/issues\/[1-9]\d*\/timeline$/.test(url.pathname.slice(('/api/v1' + base).length));
+      const nilTail = isTimeline && (page > 1 && all.length > 0 || page === 1 && allowEmptyTimeline === true);
       const values = await request('GET', url.pathname.slice('/api/v1'.length) + url.search, undefined, {}, nilTail ? NIL_TIMELINE_TAIL : false);
       if (values === NIL_TIMELINE_TAIL) return all;
       if (!Array.isArray(values)) fail('EXPECTED_ARRAY');
