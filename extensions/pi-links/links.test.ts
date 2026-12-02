@@ -143,11 +143,6 @@ test("buildCommand : nvim à la ligne dans un nouveau panneau TUIOS", () => {
 		cmd: "tuios",
 		args: ["new-window", "--cwd", "/repo/src", "foo.go", "--", "nvim", "+42", "+normal! zz", "/repo/src/foo.go"],
 	});
-	assert.deepEqual(buildCommand({ ...item, target: "/repo/README.md" }, "plannotator", {}), {
-		cmd: "sf-plannotator",
-		args: ["/repo/README.md"],
-		detached: true,
-	});
 	assert.deepEqual(buildCommand({ ...item, kind: "url", target: "https://x" }, "browser", {}), { cmd: "open", args: ["https://x"] });
 });
 

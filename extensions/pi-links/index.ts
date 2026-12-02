@@ -8,6 +8,9 @@
 
 import { spawn, spawnSync } from "node:child_process";
 import { homedir } from "node:os";
+import { basename, join } from "node:path";
+import { returnToTerminal } from "./terminal-focus.ts";
+import { FEEDBACK_TYPE, pendingFeedback, ReviewQueue } from "./feedback.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { copyToClipboard, DynamicBorder } from "@earendil-works/pi-coding-agent";
 import { fuzzyFilter, Key, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
@@ -106,9 +109,13 @@ async function pickLink(ctx: ExtensionContext, items: LinkItem[]): Promise<Actio
 	});
 }
 
-function run(ctx: ExtensionContext, item: LinkItem, tool: Exclude<Tool, "copy">): void {
+function openerEnv() {
+	return { ...process.env, PATH: `${homedir()}/.local/bin:/opt/homebrew/bin:${process.env.PATH ?? ""}` };
+}
+
+function run(ctx: ExtensionContext, item: LinkItem, tool: Exclude<Tool, "copy" | "plannotator">): void {
 	const c = buildCommand(item, tool, { tuiosSession: process.env.TUIOS_SESSION });
-	const env = { ...process.env, PATH: `${homedir()}/.local/bin:/opt/homebrew/bin:${process.env.PATH ?? ""}` };
+	const env = openerEnv();
 	try {
 		const child = spawn(c.cmd, c.args, { detached: true, stdio: "ignore", env });
 		child.on("error", (err) => ctx.ui.notify(`pi-links : impossible de lancer ${c.cmd} (${err.message})`, "error"));
@@ -122,7 +129,7 @@ function run(ctx: ExtensionContext, item: LinkItem, tool: Exclude<Tool, "copy">)
 	ctx.ui.notify(`${shortTool(tool)} : ${item.label}${where}${miss ? " (titre introuvable, ouvert en haut)" : ""}`, miss ? "warning" : "info");
 }
 
-async function openLinks(ctx: ExtensionContext): Promise<void> {
+async function openLinks(ctx: ExtensionContext, annotate: (target: string) => void): Promise<void> {
 	if (ctx.mode !== "tui") {
 		ctx.ui.notify("pi-links : nécessite le mode interactif", "error");
 		return;
@@ -150,18 +157,63 @@ async function openLinks(ctx: ExtensionContext): Promise<void> {
 		ctx.ui.notify(`Copié : ${text}`, "info");
 		return;
 	}
-	run(ctx, action.item, tool);
+	if (tool === "plannotator") annotate(action.item.target);
+	else run(ctx, action.item, tool);
 }
 
 export default function piLinks(pi: ExtensionAPI) {
+	const root = join(homedir(), ".plannotator", "feedback", "pi-links");
+	let queue: ReviewQueue | undefined;
+	pi.on("session_start", (_event, ctx) => {
+		queue?.stop();
+		queue = undefined;
+		if (ctx.mode !== "tui") return;
+		queue = new ReviewQueue(root, {
+			idle: () => ctx.isIdle() && !ctx.hasPendingMessages(),
+			onFeedback: () => { void returnToTerminal(openerEnv()); },
+			post: (id, target, feedback) => {
+				pi.sendMessage({
+					customType: FEEDBACK_TYPE,
+					content: `Annotations sur ${basename(target)}\n\nDocument : ${target}\n\nRéponds aux annotations ci-dessous sans modifier le fichier. Attends une demande explicite dans le chat avant toute modification.\n\nAnnotations :\n${feedback}`,
+					display: true,
+					details: { id },
+				}, { triggerTurn: true, deliverAs: "followUp" });
+			},
+			confirmed: (id) => ctx.sessionManager.getEntries().some((entry) =>
+				entry.type === "custom_message" && entry.customType === FEEDBACK_TYPE &&
+				(entry.details as { id?: string } | undefined)?.id === id),
+			status: (count) => ctx.ui.setStatus("pi-links", count ? `📝 ${count} revue${count > 1 ? "s" : ""} en cours` : undefined),
+			warn: (message) => ctx.ui.notify(message, "warning"),
+		}, (target, result, done) => {
+			const child = spawn("plannotator", ["annotate", target, "--gate", "--json", "--result-file", result], {
+				cwd: ctx.cwd, env: openerEnv(), detached: true, stdio: "ignore",
+			});
+			child.once("error", () => done(false));
+			child.once("exit", (code) => done(code === 0));
+			child.unref();
+		});
+		const pending = pendingFeedback(root);
+		if (pending.length) ctx.ui.notify(`pi-links : ${pending.length} retour(s) conservé(s) dans ${root}. Aucun renvoi automatique.`, "info");
+	});
+	pi.on("session_shutdown", () => {
+		queue?.stop();
+		queue = undefined;
+	});
+	const open = (ctx: ExtensionContext) => {
+		const owner = queue;
+		return openLinks(ctx, (target) => {
+			if (owner && owner === queue) owner.start(target);
+			else ctx.ui.notify("pi-links : session d’annotation indisponible.", "warning");
+		});
+	};
 	// Hyperkey = ctrl+alt+shift+super. Cela évite les raccourcis natifs de Pi
 	// et les combinaisons Ctrl+Shift que le clavier AZERTY remappe.
 	pi.registerShortcut("ctrl+alt+shift+super+b", {
 		description: "Ouvrir un lien des dernières réponses (pi-links)",
-		handler: (ctx) => openLinks(ctx),
+		handler: open,
 	});
 	pi.registerCommand("links", {
 		description: "Ouvrir un lien ou fichier cité dans les dernières réponses",
-		handler: async (_args, ctx) => openLinks(ctx),
+		handler: (_args, ctx) => open(ctx),
 	});
 }

@@ -373,8 +373,6 @@ export function copyText(item: LinkItem): string {
 export interface Command {
 	cmd: string;
 	args: string[];
-	/** true : processus long, lancé détaché sans attendre. */
-	detached?: boolean;
 }
 
 export interface Env {
@@ -382,8 +380,8 @@ export interface Env {
 	tuiosSession?: string;
 }
 
-/** Commande à lancer pour ouvrir item avec tool (copy exclu). */
-export function buildCommand(item: LinkItem, tool: Exclude<Tool, "copy">, env: Env): Command {
+/** Commande d’ouverture hors presse-papiers et revue Plannotator. */
+export function buildCommand(item: LinkItem, tool: Exclude<Tool, "copy" | "plannotator">, env: Env): Command {
 	const p = item.target;
 	const dir = item.kind === "dir" ? p : dirname(p);
 	const name = basename(p).slice(0, 24) || "pi-links";
@@ -394,8 +392,6 @@ export function buildCommand(item: LinkItem, tool: Exclude<Tool, "copy">, env: E
 	switch (tool) {
 		case "browser":
 			return { cmd: "open", args: [p] };
-		case "plannotator":
-			return { cmd: "sf-plannotator", args: [p], detached: true };
 		case "nvim": {
 			const pos = item.line ? [item.col ? `+call cursor(${item.line},${item.col})` : `+${item.line}`, "+normal! zz"] : [];
 			return inTuios(["nvim", ...pos, p]);
