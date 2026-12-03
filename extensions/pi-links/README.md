@@ -11,7 +11,7 @@ pour les ouvrir au bon endroit (agents#168, epic agents#167).
 
   | Cible | Outil |
   |---|---|
-  | `.md` | Plannotator (`plannotator annotate`) |
+  | `.md` | Plannotator, annotations dans cette conversation |
   | code / texte | nvim à la ligne, dans un nouveau panneau TUIOS |
   | URL | navigateur |
   | dossier | superfile dans un nouveau panneau TUIOS (Finder hors TUIOS) |
@@ -38,8 +38,16 @@ La réponse la plus récente vient en premier.
 
 ## Revues Plannotator
 
-Choisis un Markdown dans `/links`. Plannotator s’ouvre sans bloquer Pi, qui peut
-suivre plusieurs revues en parallèle. Le pied de page indique leur nombre.
+Choisis un Markdown dans `/links`, puis `Entrée` pour annoter dans cette
+conversation. Avec `→` ou `Tab`, le menu « Ouvrir avec… » propose explicitement
+« Plannotator — annotations ici » et « Plannotator — annotations dans un nouveau
+panneau Pi ». Ce deuxième choix réutilise le lanceur `sf-plannotator` : le
+nouveau panneau s’ouvre à l’envoi des annotations si TUIOS ou tmux est
+disponible ; sinon le lanceur garde les annotations dans `~/Library/Logs/`.
+Le comportement du clic direct ne change pas.
+
+Pour le choix « annotations ici », Plannotator s’ouvre sans bloquer Pi, qui
+peut suivre plusieurs revues en parallèle. Le pied de page indique leur nombre.
 Au moment de l’envoi, les annotations apparaissent sous « Annotations sur … »
 dans la conversation Pi d’origine. Si Pi travaille encore, elles attendent.
 Pi reçoit la consigne de répondre sans modifier le fichier. Quitter une revue

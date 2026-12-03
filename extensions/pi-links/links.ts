@@ -327,10 +327,11 @@ export function isMarkdown(path: string): boolean {
 	return MARKDOWN.has(extname(path).toLowerCase());
 }
 
-export type Tool = "plannotator" | "nvim" | "browser" | "superfile" | "finder" | "system" | "typora" | "copy";
+export type Tool = "plannotator" | "plannotator-new-pane" | "nvim" | "browser" | "superfile" | "finder" | "system" | "typora" | "copy";
 
 export const TOOL_LABELS: Record<Tool, string> = {
-	plannotator: "Plannotator (annoter)",
+	plannotator: "Plannotator — annotations ici",
+	"plannotator-new-pane": "Plannotator — annotations dans un nouveau panneau Pi",
 	nvim: "Neovim (nouveau panneau TUIOS)",
 	browser: "Navigateur",
 	superfile: "superfile (nouveau panneau TUIOS)",
@@ -357,7 +358,7 @@ export function toolChoices(item: Pick<LinkItem, "kind" | "target">): Tool[] {
 			: item.kind === "dir"
 				? ["superfile", "finder", "nvim", "copy"]
 				: isMarkdown(item.target)
-					? ["plannotator", "nvim", "typora", "system", "finder", "copy"]
+					? ["plannotator", "plannotator-new-pane", "nvim", "typora", "system", "finder", "copy"]
 					: ["nvim", "system", "finder", "copy"];
 	const d = defaultTool(item);
 	return [d, ...list.filter((t) => t !== d)];
@@ -380,7 +381,7 @@ export interface Env {
 	tuiosSession?: string;
 }
 
-/** Commande d’ouverture hors presse-papiers et revue Plannotator. */
+/** Commande d’ouverture hors presse-papiers et revue dans le Pi courant. */
 export function buildCommand(item: LinkItem, tool: Exclude<Tool, "copy" | "plannotator">, env: Env): Command {
 	const p = item.target;
 	const dir = item.kind === "dir" ? p : dirname(p);
@@ -390,6 +391,8 @@ export function buildCommand(item: LinkItem, tool: Exclude<Tool, "copy" | "plann
 			? { cmd: "tuios", args: ["new-window", "--cwd", dir, name, "--", ...argv] }
 			: { cmd: "open", args: ["-a", "kitty", "--args", ...argv] };
 	switch (tool) {
+		case "plannotator-new-pane":
+			return { cmd: "sf-plannotator", args: [p] };
 		case "browser":
 			return { cmd: "open", args: [p] };
 		case "nvim": {

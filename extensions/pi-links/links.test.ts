@@ -134,7 +134,17 @@ test("outils : défaut et « Ouvrir avec »", () => {
 	assert.equal(defaultTool({ kind: "url", target: "https://x" }), "browser");
 	assert.equal(defaultTool({ kind: "dir", target: "/repo/src" }), "superfile");
 	assert.equal(defaultTool({ kind: "file", target: "/repo/a.pdf" }), "system");
-	assert.deepEqual(toolChoices(md), ["plannotator", "nvim", "typora", "system", "finder", "copy"]);
+	assert.deepEqual(toolChoices(md), ["plannotator", "plannotator-new-pane", "nvim", "typora", "system", "finder", "copy"]);
+	assert.deepEqual(toolChoices({ kind: "url", target: "https://example.test/README.md" }), ["browser", "copy"]);
+	assert.ok(!toolChoices({ kind: "file", target: "/repo/main.ts" }).includes("plannotator-new-pane"));
+});
+
+test("Plannotator : l’option nouveau panneau passe par le lanceur existant", () => {
+	const item: LinkItem = { key: "k", kind: "file", target: "/repo/Mon document.md", label: "", reply: 0 };
+	assert.deepEqual(buildCommand(item, "plannotator-new-pane", { tuiosSession: "s" }), {
+		cmd: "sf-plannotator",
+		args: ["/repo/Mon document.md"],
+	});
 });
 
 test("buildCommand : nvim à la ligne dans un nouveau panneau TUIOS", () => {
