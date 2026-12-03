@@ -11,6 +11,7 @@ import { homedir } from "node:os";
 import { basename, join } from "node:path";
 import { returnToTerminal } from "./terminal-focus.ts";
 import { FEEDBACK_TYPE, pendingFeedback, ReviewQueue } from "./feedback.ts";
+import { rewriteRelativeLinks } from "./rewrite.ts";
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { copyToClipboard, DynamicBorder } from "@earendil-works/pi-coding-agent";
 import { fuzzyFilter, Key, matchesKey, truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
@@ -164,6 +165,18 @@ async function openLinks(ctx: ExtensionContext, annotate: (target: string) => vo
 export default function piLinks(pi: ExtensionAPI) {
 	const root = join(homedir(), ".plannotator", "feedback", "pi-links");
 	let queue: ReviewQueue | undefined;
+	pi.on("message_end", ({ message }, ctx) => {
+		if (ctx.mode !== "tui" || process.env.PI_LINKS_REWRITE === "0" || message.role !== "assistant") return;
+		let changed = false;
+		const content = message.content.map((block) => {
+			if (block.type !== "text") return block;
+			const text = rewriteRelativeLinks(block.text, { bases: [ctx.sessionManager.getCwd()] });
+			if (text === block.text) return block;
+			changed = true;
+			return { ...block, text };
+		});
+		if (changed) return { message: { ...message, content } };
+	});
 	pi.on("session_start", (_event, ctx) => {
 		queue?.stop();
 		queue = undefined;
