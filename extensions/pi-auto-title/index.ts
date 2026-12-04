@@ -54,7 +54,7 @@ function textOf(content: unknown): string {
 function clean(raw: string): string {
   let t = raw.split("\n").map((l) => l.trim()).find((l) => l) ?? "";
   t = t.replace(/^(titre|title)\s*:\s*/i, "").replace(/^["'«»`*\s]+|["'«»`*.!?:;\s]+$/g, "");
-  t = t.replace(/\s+/g, " ").trim();
+  t = t.replace(/\s+/g, " ").trim().toLocaleLowerCase("fr");
   if (t.length > MAX_LEN) t = t.slice(0, MAX_LEN).replace(/\s+\S*$/, "").trim();
   return t;
 }
@@ -63,6 +63,51 @@ function fallbackTitle(project: string, firstUser: string): string {
   const line = firstUser.split("\n").map((l) => l.trim()).find((l) => l) ?? "";
   const short = line.length > 40 ? line.slice(0, 40).replace(/\s+\S*$/, "") : line;
   return clean(short ? `${project} · ${short}` : project);
+}
+
+// Dossiers trop génériques pour servir de nom de projet.
+const GENERIC_DIRS = new Set(["downloads", "desktop", "documents", "tmp", "temp", "c", "src", "code", "projects", "home"]);
+
+// Nom de projet : racine Git, sinon dossier courant s'il est parlant, sinon null
+// (le modèle déduit alors un nom court depuis la conversation).
+export async function projectName(cwd: string): Promise<string | null> {
+  const top = ((await run("git", ["-C", cwd, "rev-parse", "--show-toplevel"], 1500)) ?? "").trim();
+  const name = basename(top || cwd);
+  const home = process.env.HOME ?? "";
+  if (!name || (top === "" && (cwd === home || GENERIC_DIRS.has(name.toLowerCase())))) return null;
+  return name;
+}
+
+// Demandes de l'utilisateur seulement (pas de sorties d'outils ni de réponses).
+export function userRequests(entries: any[]): string[] {
+  return entries
+    .filter((e) => e?.type === "message" && e.message?.role === "user")
+    .map((e) => textOf(e.message.content).replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+}
+
+export function buildPrompt(project: string | null, asks: string[], currentTitle?: string): { system: string; user: string } {
+  const head = project ? `« ${project} · <tâche> »` : "« <projet> · <tâche> »";
+  const system = [
+    "Tu nommes la fenêtre de terminal où un agent de code travaille, d'après ce sur quoi il travaille MAINTENANT.",
+    `Réponds UNIQUEMENT par un titre de la forme ${head}, où <tâche> fait 2 à 4 mots.`,
+    project
+      ? ""
+      : "<projet> : un nom court (1 à 2 mots) du produit, de l'app ou du sujet principal, déduit de la conversation.",
+    "Donne la priorité aux demandes les plus récentes : la première demande n'est qu'un contexte et la conversation a pu dériver.",
+    "Français, minuscules, sans ponctuation finale, sans guillemets, termes techniques gardés tels quels.",
+    currentTitle
+      ? `Titre actuel : « ${currentTitle} ». Réponds exactement KEEP s'il reste globalement juste pour la tâche en cours, même imparfait : une reformulation ou une nuance ne justifie PAS de renommer. Ne donne un nouveau titre que si le sujet principal a clairement changé (autre fonctionnalité, autre problème, autre livrable).`
+      : "",
+  ].filter(Boolean).join("\n");
+  const first = asks[0].slice(0, 300);
+  const recent = asks.slice(1).slice(-3).map((a) => `- ${a.slice(0, 400)}`);
+  const user = [
+    project ? `Projet : ${project}` : "",
+    `Demande initiale (contexte) : ${first}`,
+    recent.length ? `Demandes les plus récentes (les plus importantes, dans l'ordre) :\n${recent.join("\n")}` : "",
+  ].filter(Boolean).join("\n\n").slice(0, MAX_CONTEXT + 400);
+  return { system, user };
 }
 
 export default function (pi: ExtensionAPI) {
@@ -110,44 +155,21 @@ export default function (pi: ExtensionAPI) {
     persist();
   }
 
-  function gather(ctx: any): { firstUser: string; recent: string } {
+  async function generate(ctx: any, revise: boolean): Promise<string | null> {
+    const cwd = ctx.cwd ?? process.cwd();
+    const project = await projectName(cwd);
     let entries: any[] = [];
     try {
       entries = ctx.sessionManager.getBranch() ?? [];
     } catch {}
-    const msgs = entries.filter((e) => e?.type === "message" && e.message).map((e) => e.message);
-    const users = msgs.filter((m) => m.role === "user").map((m) => textOf(m.content).trim()).filter(Boolean);
-    const firstUser = (users[0] ?? "").slice(0, 600);
-    const tail = msgs
-      .slice(-6)
-      .map((m) => `${m.role === "user" ? "U" : m.role === "assistant" ? "A" : "T"}: ${textOf(m.content).trim().slice(0, 300)}`)
-      .filter((l) => l.length > 3)
-      .join("\n");
-    return { firstUser, recent: tail.slice(-MAX_CONTEXT + firstUser.length) };
-  }
-
-  async function generate(ctx: any, revise: boolean): Promise<string | null> {
-    const project = basename(ctx.cwd ?? process.cwd());
-    const branch = ((await run("git", ["-C", ctx.cwd ?? process.cwd(), "branch", "--show-current"], 1500)) ?? "").trim();
-    const { firstUser, recent } = gather(ctx);
-    if (!firstUser) return null;
+    const asks = userRequests(entries);
+    if (!asks.length) return null;
+    const fallbackProject = project ?? basename(cwd);
 
     const model = ctx.modelRegistry.find(modelProvider, modelId);
-    if (!model) return revise ? null : fallbackTitle(project, firstUser);
+    if (!model) return revise ? null : fallbackTitle(fallbackProject, asks.at(-1)!);
 
-    const system = [
-      "Tu nommes des fenêtres de terminal où travaille un agent de code.",
-      `Réponds UNIQUEMENT par un titre de la forme « ${project} · <tâche> », où <tâche> fait 2 à 4 mots,`,
-      "en français, minuscules, sans ponctuation finale, sans guillemets, termes techniques gardés tels quels.",
-      revise
-        ? `Titre actuel : « ${state.name} ». Si la tâche n'a pas changé de sujet, réponds exactement KEEP.`
-        : "",
-    ].filter(Boolean).join("\n");
-    const user = [
-      `Projet : ${project}${branch ? ` (branche ${branch})` : ""}`,
-      `Première demande : ${firstUser}`,
-      recent ? `Derniers échanges :\n${recent}` : "",
-    ].filter(Boolean).join("\n\n").slice(0, MAX_CONTEXT + 400);
+    const { system, user } = buildPrompt(project, asks, revise ? state.name : undefined);
 
     const ac = new AbortController();
     const timer = setTimeout(() => ac.abort(), TIMEOUT_MS);
@@ -163,9 +185,9 @@ export default function (pi: ExtensionAPI) {
       const raw = textOf(msg?.content);
       if (revise && /^\s*KEEP\b/i.test(raw)) return null;
       const t = clean(raw);
-      return t || (revise ? null : fallbackTitle(project, firstUser));
+      return t || (revise ? null : fallbackTitle(fallbackProject, asks.at(-1)!));
     } catch {
-      return revise ? null : fallbackTitle(project, firstUser);
+      return revise ? null : fallbackTitle(fallbackProject, asks.at(-1)!);
     } finally {
       clearTimeout(timer);
     }
